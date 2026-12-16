@@ -300,7 +300,11 @@ button,select,textarea{font:inherit;color:inherit}
     if (headers) for (var k in headers) h[k] = headers[k];
     return fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) {
-        if (!r.ok) throw err('http', r.status, parseFloat(r.headers.get('Retry-After')) || 0);
+        if (!r.ok) {
+          var he = err('http', r.status, parseFloat(r.headers.get('Retry-After')) || 0);
+          return r.text().then(function (t) { he.detail = String(t || '').replace(/\s+/g, ' ').slice(0, 200); throw he; },
+                               function () { throw he; });
+        }
         return r.json();
       }, function (e) { throw err(e && e.name === 'AbortError' ? 'timeout' : 'network'); })
       .then(function (j) {
@@ -642,7 +646,7 @@ button,select,textarea{font:inherit;color:inherit}
         return t[1]().then(function (r) {
           pre.textContent += t[0] + ' : OK en ' + (Date.now() - t0) + ' ms, ' + r.by + '\n  ' + clean(r.text).slice(0, 160) + '\n';
         }, function (e) {
-          pre.textContent += t[0] + ' : ÉCHEC, ' + why(e) + (e && e.detail ? ' (' + e.detail + ')' : '') + '\n';
+          pre.textContent += t[0] + ' : ÉCHEC, ' + why(e) + (e && e.status ? ' [' + e.status + ']' : '') + (e && e.detail ? ' ' + e.detail : '') + '\n';
         });
       });
     }, Promise.resolve()).then(function () {
