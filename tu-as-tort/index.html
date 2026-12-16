@@ -157,14 +157,14 @@ button,select,textarea{font:inherit;color:inherit}
   var MAX_TOKENS = 300;   // longueur max de la réponse
   var LLM7_URL = 'https://api.llm7.io/v1/chat/completions';
   var POLL_URL = 'https://text.pollinations.ai/openai';
-  var POLL_GAP = 31000;   // Pollinations sans compte : 1 requête / 30 s
+  var POLL_GAP = 46000;   // Pollinations sans compte : 1 réponse / 45 s
   var PUTER_JS = 'https://js.puter.com/v2/';
 
   var PUTER = {
     gpt:      { label: 'GPT',      re: /^(openai\/)?gpt-[\d.]+(-[a-z]+)?-(nano|mini)$/i,              fb: 'gpt-5-nano' },
     claude:   { label: 'Claude',   re: /^(anthropic\/)?claude-.*haiku/i,                              fb: 'claude-haiku-4-5' },
-    gemini:   { label: 'Gemini',   re: /^(google\/)?gemini-[\d.]+-flash(-lite)?(-preview)?$/i,         fb: 'gemini-2.5-flash' },
-    deepseek: { label: 'DeepSeek', re: /^(deepseek\/)?deepseek-(v[\d.]+-flash|chat)$/i,                fb: 'deepseek-chat' }
+    gemini:   { label: 'Gemini',   re: /^(google\/)?gemini-[\d.]+-flash(-lite)?(-preview)?$/i,         fb: 'google/gemini-2.5-flash' },
+    deepseek: { label: 'DeepSeek', re: /^(deepseek\/)?deepseek-(v[\d.]+-flash|chat)$/i,                fb: 'deepseek/deepseek-v4-flash' }
   };
   var VALID = ['auto', 'llm7', 'pollinations', 'local', 'puter:gpt', 'puter:claude', 'puter:gemini', 'puter:deepseek'];
   var LABEL = { auto: 'Auto', llm7: 'LLM7', pollinations: 'GPT-6 Luna', local: 'Hors ligne',
@@ -329,17 +329,25 @@ button,select,textarea{font:inherit;color:inherit}
   }
 
   function askLLM7(msgs) {
+    if (store.get('llm7Until', 0) > Date.now()) return Promise.reject(err('http', 429));
     var full = { model: 'default', messages: msgs, max_tokens: MAX_TOKENS, temperature: 0.8 };
-    return chat(LLM7_URL, full, { model: 'default', messages: msgs }).then(function (r) {
+    return chat(LLM7_URL, full, { messages: msgs }).then(function (r) {
       var name = r.model && r.model !== 'default' ? r.model + ' sur LLM7' : 'LLM7';
       return { text: r.text, by: name };
+    }, function (e) {
+      if (e.status === 429 || e.status === 402) {
+        var m = /retry in (\d+)/i.exec(e.detail || '');
+        var sec = e.retry || (m ? +m[1] : 600);
+        store.set('llm7Until', Date.now() + Math.min(Math.max(sec, 60), 3600) * 1000);
+      }
+      throw e;
     });
   }
 
   function callPoll(msgs) {
     var full = { model: 'openai-fast', messages: msgs, max_tokens: MAX_TOKENS };
-    return chat(POLL_URL, full, { model: 'openai-fast', messages: msgs })
-      .then(function (r) { return { text: r.text, by: 'GPT-6 Luna sur Pollinations' }; });
+    return chat(POLL_URL, full, { messages: msgs })
+      .then(function (r) { return { text: r.text, by: (r.model === 'openai-fast' ? 'GPT-6 Luna' : r.model ? r.model : 'l’IA') + ' sur Pollinations' }; });
   }
   function countdown(ms, ui) {
     var end = Date.now() + ms;
@@ -359,7 +367,7 @@ button,select,textarea{font:inherit;color:inherit}
       return callPoll(msgs).catch(function (e) {
         if (e.status !== 429 && e.status !== 402) throw e;
         store.set('pollAt', Date.now());
-        return countdown(Math.min((e.retry || 30) * 1000, 60000), ui).then(function () { return callPoll(msgs); });
+        return countdown(Math.min((e.retry || 46) * 1000, 60000), ui).then(function () { return callPoll(msgs); });
       });
     }).then(function (r) { store.set('pollAt', Date.now()); return r; },
             function (e) { store.set('pollAt', Date.now()); throw e; });
@@ -509,6 +517,9 @@ button,select,textarea{font:inherit;color:inherit}
       return job.then(function (r) {
         var reason = r.raw ? r.text : clean(r.text);
         if (!reason) throw err('format');
+        var freeFail = fails.some(function (f) { return f.p === 'llm7' || f.p === 'pollinations'; });
+        if (freeFail) store.set('limitAt', Date.now());
+        else if (p === 'llm7' || p === 'pollinations') store.set('limitAt', 0);
         var note = '';
         if (fails.length && p === 'local') note = 'Les IA en ligne n’ont pas répondu (' + why(fails[fails.length - 1].e) + ').';
         else if (fails.length && model !== 'auto') note = LABEL[fails[0].p] + ' indisponible : ' + why(fails[0].e) + '.';
@@ -547,6 +558,7 @@ button,select,textarea{font:inherit;color:inherit}
       messages.push({ role: 'assistant', text: res.reason, by: res.by, note: res.note });
       save();
       live.textContent = 'Tu as tort. ' + res.reason;
+      updateNotice();
       setBusy(false);
       scrollEnd(true);
     });
@@ -560,14 +572,21 @@ button,select,textarea{font:inherit;color:inherit}
   /* ---------- Bandeau Puter ---------- */
   function updateNotice() {
     notice.textContent = '';
-    if (model.indexOf('puter:') !== 0 || puterSignedIn()) { notice.hidden = true; return; }
+    var isPuter = model.indexOf('puter:') === 0;
+    var saturated = !isPuter && model !== 'local' && Date.now() - store.get('limitAt', 0) < 9e5;
+    if ((!isPuter && !saturated) || puterSignedIn()) { notice.hidden = true; return; }
     notice.hidden = false;
     var label = LABEL[model];
     if (puterBlocked && !window.puter) {
-      notice.appendChild(el('span', null, 'Puter est bloqué sur ce réseau : LLM7 répond à la place de ' + label + '.'));
+      notice.appendChild(el('span', null, isPuter
+        ? 'Puter est bloqué sur ce réseau : une IA sans compte répond à la place de ' + label + '.'
+        : 'Les IA sans compte sont saturées et Puter est bloqué sur ce réseau : le mode hors ligne prend le relais.'));
       return;
     }
-    var msg = el('span', null, label + ' passe par un compte Puter gratuit. Sans compte, LLM7 répond à sa place.');
+    if (!window.puter) loadPuter().catch(function () {});
+    var msg = el('span', null, isPuter
+      ? label + ' passe par un compte Puter gratuit. Sans compte, une IA sans compte répond à sa place.'
+      : 'Les IA sans compte sont saturées. Un compte Puter gratuit débloque GPT, Claude, Gemini et DeepSeek sans attente.');
     var b = el('button', 'btn-ghost', window.puter ? 'Se connecter à Puter' : 'Chargement de Puter');
     b.type = 'button';
     b.disabled = !window.puter;
@@ -579,7 +598,7 @@ button,select,textarea{font:inherit;color:inherit}
         store.set('puterOn', true);
         updateNotice();
       }, function () {
-        msg.textContent = 'Connexion à Puter annulée ou bloquée. LLM7 répond en attendant.';
+        msg.textContent = 'Connexion à Puter annulée ou bloquée. Les IA sans compte répondent en attendant.';
       });
     });
     notice.appendChild(msg);
