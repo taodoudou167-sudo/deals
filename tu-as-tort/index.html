@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tu as tort</title>
+<meta name="description" content="Dis quelque chose. Une IA te répond que tu as tort, avec une raison précise.">
+<meta name="theme-color" content="#F3F5F8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1626" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-title" content="Tu as tort">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<link rel="preload" href="archivo.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face{font-family:"Archivo";src:url(archivo.woff2) format("woff2");font-weight:100 900;font-stretch:62% 125%;font-display:swap}
+:root{
+  --paper:#F3F5F8; --sheet:#FFFFFF; --ink:#14213D; --ink-2:#3B4A66; --slate:#5B6A82;
+  --rule:#D9DEE7; --red:#D7263D; --user:#14213D; --user-ink:#F3F5F8;
+  --font:"Archivo",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  color-scheme:light dark;
+}
+@media (prefers-color-scheme:dark){
+  :root{--paper:#0E1626; --sheet:#152036; --ink:#E7ECF4; --ink-2:#B7C2D6; --slate:#93A1B8;
+        --rule:#283550; --red:#FF5A6E; --user:#E7ECF4; --user-ink:#0E1626}
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0;height:100%}
+html{-webkit-text-size-adjust:100%}
+body{background:var(--paper);color:var(--ink);font-family:var(--font);font-size:17px;line-height:1.5;overflow:hidden;-webkit-font-smoothing:antialiased}
+button,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+.app{display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100vh;height:100dvh}
+
+/* En-tête */
+.top{border-bottom:1px solid var(--rule);padding-top:env(safe-area-inset-top)}
+.top-in{max-width:760px;margin:0 auto;display:flex;align-items:center;gap:10px;padding:12px 20px}
+.brand{margin:0 auto 0 0;font-size:23px;font-weight:850;font-stretch:72%;letter-spacing:-.01em;line-height:1}
+.pick{position:relative;display:block}
+.pick select{appearance:none;-webkit-appearance:none;font-size:15px;background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:8px 32px 8px 12px;max-width:44vw;cursor:pointer}
+.pick::after{content:"";position:absolute;right:13px;top:50%;width:7px;height:7px;border-right:2px solid var(--slate);border-bottom:2px solid var(--slate);transform:translateY(-70%) rotate(45deg);pointer-events:none}
+.btn-ghost{font-size:15px;background:none;border:1px solid var(--rule);border-radius:10px;padding:8px 12px;cursor:pointer;white-space:nowrap}
+.btn-ghost:disabled{opacity:.5;cursor:default}
+.btn-ghost.armed{border-color:var(--red);color:var(--red)}
+
+/* Fil de la conversation : la marge rouge d'une copie */
+.scroll{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.thread{position:relative;max-width:760px;min-height:100%;margin:0 auto;padding:32px 20px 28px 56px}
+.thread::before{content:"";position:absolute;top:0;bottom:0;left:36px;width:2px;background:var(--red);opacity:.3}
+
+.msg{margin:0 0 28px}
+.msg-user{display:flex;justify-content:flex-end}
+.bubble{margin:0;background:var(--user);color:var(--user-ink);border-radius:18px 18px 6px 18px;padding:10px 15px;max-width:min(85%,560px);white-space:pre-wrap;overflow-wrap:anywhere}
+.verdict{display:inline-block;margin:0;color:var(--red);font-size:clamp(46px,8vw,66px);font-weight:900;font-stretch:62%;line-height:.9;letter-spacing:-.005em;transform:rotate(-2deg);transform-origin:left center}
+.reason{margin:12px 0 0;max-width:62ch;white-space:pre-line;overflow-wrap:anywhere}
+.meta{margin:8px 0 0;font-size:13px;line-height:1.4;color:var(--slate)}
+.wait{color:var(--slate)}
+.stamp{animation:stamp .24s cubic-bezier(.2,.9,.3,1.25) both}
+@keyframes stamp{from{opacity:0;transform:rotate(-2deg) scale(1.4)}to{opacity:1;transform:rotate(-2deg) scale(1)}}
+.wait::after{content:"...";display:inline-block;overflow:hidden;vertical-align:bottom;white-space:nowrap;width:0;animation:dots 1.2s steps(4,end) infinite}
+@keyframes dots{to{width:1.2em}}
+
+/* Écran vide */
+.empty{padding-top:4vh}
+.empty h2{margin:0 0 12px;font-size:clamp(42px,8vw,62px);font-weight:850;font-stretch:68%;line-height:.95;letter-spacing:-.01em}
+.empty p{margin:0 0 22px;max-width:44ch;color:var(--ink-2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:15px;background:var(--sheet);border:1px solid var(--rule);border-radius:999px;padding:8px 14px;cursor:pointer;text-align:left}
+.chip:active{border-color:var(--ink)}
+
+/* Zone de saisie */
+.bottom{border-top:1px solid var(--rule);padding:10px 0 calc(10px + env(safe-area-inset-bottom))}
+.notice{max-width:760px;margin:0 auto 10px;padding:0 20px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:14px;line-height:1.4;color:var(--ink-2)}
+.form{max-width:760px;margin:0 auto;padding:0 20px;display:flex;align-items:flex-end;gap:10px}
+.form textarea{flex:1;min-width:0;min-height:48px;max-height:170px;resize:none;font-size:17px;line-height:1.4;background:var(--sheet);border:1px solid var(--rule);border-radius:16px;padding:12px 15px}
+.form textarea::placeholder{color:var(--slate)}
+.form textarea:focus{outline:none;border-color:var(--ink)}
+.send{flex:none;width:48px;height:48px;border:0;border-radius:50%;background:var(--red);color:#fff;display:grid;place-items:center;cursor:pointer}
+.send:disabled{opacity:.35;cursor:default}
+.send svg{width:22px;height:22px}
+
+.diag{font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;color:var(--ink-2);background:var(--sheet);border:1px solid var(--rule);border-radius:10px;padding:12px;margin:0 0 24px}
+
+@media (max-width:520px){
+  .top-in,.form,.notice{padding-left:14px;padding-right:14px}
+  .thread{padding:24px 14px 24px 40px}
+  .thread::before{left:24px}
+  .brand{font-size:20px}
+}
+@media (prefers-reduced-motion:reduce){
+  .stamp,.wait::after{animation:none}
+  .wait::after{width:auto}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+  <header class="top">
+    <div class="top-in">
+      <h1 class="brand">Tu as tort</h1>
+      <label class="pick">
+        <span class="sr">Intelligence artificielle</span>
+        <select id="model">
+          <optgroup label="Sans compte">
+            <option value="auto">Auto</option>
+            <option value="llm7">LLM7</option>
+            <option value="pollinations">GPT-6 Luna</option>
+            <option value="local">Hors ligne</option>
+          </optgroup>
+          <optgroup label="Compte Puter gratuit">
+            <option value="puter:gpt">GPT</option>
+            <option value="puter:claude">Claude</option>
+            <option value="puter:gemini">Gemini</option>
+            <option value="puter:deepseek">DeepSeek</option>
+          </optgroup>
+        </select>
+      </label>
+      <button class="btn-ghost" id="clear" type="button">Effacer</button>
+    </div>
+  </header>
+
+  <main class="scroll" id="scroll">
+    <div class="thread" id="thread"></div>
+  </main>
+
+  <footer class="bottom">
+    <div class="notice" id="notice" hidden></div>
+    <form class="form" id="form" autocomplete="off">
+      <label class="sr" for="input">Ton message</label>
+      <textarea id="input" rows="1" maxlength="2000" enterkeyhint="send" placeholder="Affirme ou demande quelque chose"></textarea>
+      <button class="send" id="send" type="submit" aria-label="Envoyer" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5.5 11.5 12 5l6.5 6.5"/></svg>
+      </button>
+    </form>
+  </footer>
+  <div class="sr" id="live" aria-live="polite"></div>
+</div>
+<noscript><p style="padding:20px">Active JavaScript pour discuter.</p></noscript>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ---------- Réglages : peu de tokens par message ---------- */
+  var SYS = [
+    'Tu es « Tu as tort », un contradicteur. Réponds en français, en 2 à 4 phrases courtes, sans liste ni titre.',
+    'La 1re ligne est exactement : Tu as tort.',
+    'Ensuite, une raison concrète et vérifiable tirée du message : erreur factuelle, chiffre faux, généralisation (toujours, jamais, meilleur…), hypothèse cachée, mot imprécis, contre-exemple ou question mal posée. Cite ses mots entre « ».',
+    'Si le message est juste sur le fond, attaque sa précision ou sa formulation. N’invente jamais de faux fait. Si c’est une question, dis ce qui cloche dans la question puis donne la bonne réponse.',
+    'Ton sec et taquin, jamais insultant. N’écris jamais « tu as raison ».',
+    'Si le message montre une vraie détresse, dis quand même « Tu as tort. » puis invite avec douceur à parler à quelqu’un de confiance.'
+  ].join('\n');
+  var HISTORY = 5;        // messages envoyés à l’IA (2 échanges + le nouveau)
+  var CLIP = 700;         // caractères max par message envoyé
+  var MAX_TOKENS = 300;   // longueur max de la réponse
+  var LLM7_URL = 'https://api.llm7.io/v1/chat/completions';
+  var POLL_URL = 'https://text.pollinations.ai/openai';
+  var POLL_GAP = 31000;   // Pollinations sans compte : 1 requête / 30 s
+  var PUTER_JS = 'https://js.puter.com/v2/';
+
+  var PUTER = {
+    gpt:      { label: 'GPT',      re: /^(openai\/)?gpt-[\d.]+(-[a-z]+)?-(nano|mini)$/i,              fb: 'gpt-5-nano' },
+    claude:   { label: 'Claude',   re: /^(anthropic\/)?claude-.*haiku/i,                              fb: 'claude-haiku-4-5' },
+    gemini:   { label: 'Gemini',   re: /^(google\/)?gemini-[\d.]+-flash(-lite)?(-preview)?$/i,         fb: 'gemini-2.5-flash' },
+    deepseek: { label: 'DeepSeek', re: /^(deepseek\/)?deepseek-(v[\d.]+-flash|chat)$/i,                fb: 'deepseek-chat' }
+  };
+  var VALID = ['auto', 'llm7', 'pollinations', 'local', 'puter:gpt', 'puter:claude', 'puter:gemini', 'puter:deepseek'];
+  var LABEL = { auto: 'Auto', llm7: 'LLM7', pollinations: 'GPT-6 Luna', local: 'Hors ligne',
+    'puter:gpt': 'GPT', 'puter:claude': 'Claude', 'puter:gemini': 'Gemini', 'puter:deepseek': 'DeepSeek' };
+  var EXAMPLES = ['La Terre est ronde.', 'CS2 est meilleur que Valorant.', 'Pourquoi le ciel est bleu ?', '2 + 2 = 4'];
+
+  /* ---------- Outils ---------- */
+  function $(s) { return document.querySelector(s); }
+  var app = $('#app'), thread = $('#thread'), scroller = $('#scroll'), form = $('#form'),
+      input = $('#input'), sendBtn = $('#send'), picker = $('#model'), clearBtn = $('#clear'),
+      notice = $('#notice'), live = $('#live');
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  var store = {
+    get: function (k, d) { try { var v = localStorage.getItem('tat:' + k); return v === null ? d : JSON.parse(v); } catch (e) { return d; } },
+    set: function (k, v) { try { localStorage.setItem('tat:' + k, JSON.stringify(v)); } catch (e) {} }
+  };
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function err(code, status, retry) { var e = new Error(code); e.code = code; e.status = status || 0; e.retry = retry || 0; return e; }
+  function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+  function withTimeout(p, ms) {
+    return new Promise(function (res, rej) {
+      var t = setTimeout(function () { rej(err('timeout')); }, ms);
+      Promise.resolve(p).then(function (v) { clearTimeout(t); res(v); }, function (e) { clearTimeout(t); rej(e); });
+    });
+  }
+  function clip(s) { s = String(s || ''); return s.length > CLIP ? s.slice(0, CLIP) + '…' : s; }
+  function textOf(c) {
+    if (typeof c === 'string') return c;
+    if (Array.isArray(c)) return c.map(function (p) { return typeof p === 'string' ? p : (p && p.text) || ''; }).join('');
+    return '';
+  }
+
+  /* ---------- État ---------- */
+  var messages = store.get('msgs', []);
+  if (!Array.isArray(messages)) messages = [];
+  messages = messages.filter(function (m) {
+    return m && typeof m.text === 'string' && (m.role === 'user' || m.role === 'assistant');
+  }).slice(-100);
+  var model = store.get('model', 'auto');
+  if (VALID.indexOf(model) < 0) model = 'auto';
+  picker.value = model;
+  var busy = false;
+  function save() { store.set('msgs', messages.slice(-100)); }
+
+  /* ---------- Affichage ---------- */
+  function renderEmpty() {
+    var w = el('div', 'empty');
+    w.appendChild(el('h2', null, 'Dis n’importe quoi.'));
+    w.appendChild(el('p', null, 'Je te réponds que tu as tort, avec une raison précise tirée de ta phrase.'));
+    var chips = el('div', 'chips');
+    EXAMPLES.forEach(function (t) {
+      var b = el('button', 'chip', t);
+      b.type = 'button';
+      b.addEventListener('click', function () { send(t); });
+      chips.appendChild(b);
+    });
+    w.appendChild(chips);
+    thread.appendChild(w);
+  }
+  function renderUser(text) {
+    var w = el('div', 'msg msg-user');
+    w.appendChild(el('p', 'bubble', text));
+    thread.appendChild(w);
+  }
+  function metaText(by, note) { return by ? 'Raison trouvée par ' + by + '.' + (note ? ' ' + note : '') : ''; }
+  function renderVerdict(m, animate) {
+    var w = el('div', 'msg msg-ai');
+    w.appendChild(el('p', 'verdict' + (animate ? ' stamp' : ''), 'Tu as tort.'));
+    var r = el('p', 'reason', m.text || '');
+    var meta = el('p', 'meta', metaText(m.by, m.note));
+    w.appendChild(r);
+    w.appendChild(meta);
+    thread.appendChild(w);
+    return { reason: r, meta: meta };
+  }
+  function renderAll() {
+    thread.textContent = '';
+    if (!messages.length) { renderEmpty(); return; }
+    messages.forEach(function (m) { if (m.role === 'user') renderUser(m.text); else renderVerdict(m, false); });
+    scrollEnd(false);
+  }
+  function scrollEnd(smooth) {
+    requestAnimationFrame(function () {
+      try { scroller.scrollTo({ top: scroller.scrollHeight, behavior: smooth && !reduced ? 'smooth' : 'auto' }); }
+      catch (e) { scroller.scrollTop = scroller.scrollHeight; }
+    });
+  }
+  function pending() {
+    var v = renderVerdict({ text: '' }, true);
+    v.reason.className = 'reason wait';
+    v.reason.textContent = 'Je cherche la faille';
+    return {
+      status: function (s) { v.reason.textContent = s; },
+      done: function (res) {
+        v.reason.className = 'reason';
+        v.reason.textContent = res.reason;
+        v.meta.textContent = metaText(res.by, res.note);
+      }
+    };
+  }
+
+  /* ---------- Message envoyé à l’IA ---------- */
+  function buildPrompt() {
+    var hist = messages.slice(-HISTORY);
+    while (hist.length && hist[0].role === 'assistant') hist.shift();
+    return [{ role: 'system', content: SYS }].concat(hist.map(function (m) {
+      return { role: m.role, content: m.role === 'assistant' ? 'Tu as tort.\n' + clip(m.text) : clip(m.text) };
+    }));
+  }
+  function clean(raw) {
+    var s = String(raw || '').replace(/\r/g, '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .replace(/\*\*|__/g, '')
+      .replace(/^#+\s*/gm, '')
+      .trim();
+    s = s.replace(/^(non[\s,.!]+)?[«"“]?\s*tu as (vraiment |complètement |totalement )?tort\s*[»"”]?\s*[.!…:,–—-]*\s*/i, '').trim();
+    if (/^(non[\s,.!]+)?(tu as|vous avez) (bien |tout à fait )?raison/i.test(s)) return '';
+    if (s.length > 1200) s = s.slice(0, 1200).replace(/\s+\S*$/, '') + '…';
+    return s;
+  }
+
+  /* ---------- Fournisseur : API compatibles OpenAI ---------- */
+  function post(url, body, headers) {
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var t = setTimeout(function () { if (ctrl) ctrl.abort(); }, 30000);
+    var h = { 'Content-Type': 'application/json' };
+    if (headers) for (var k in headers) h[k] = headers[k];
+    return fetch(url, { method: 'POST', headers: h, body: JSON.stringify(body), signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) throw err('http', r.status, parseFloat(r.headers.get('Retry-After')) || 0);
+        return r.json();
+      }, function (e) { throw err(e && e.name === 'AbortError' ? 'timeout' : 'network'); })
+      .then(function (j) {
+        clearTimeout(t);
+        var c = j && j.choices && j.choices[0] && j.choices[0].message;
+        var txt = textOf(c && c.content);
+        if (!txt.trim()) throw err('empty');
+        return { text: txt, model: (j && j.model) || body.model };
+      }, function (e) {
+        clearTimeout(t);
+        if (e && e.code) throw e;
+        throw err(e && e.name === 'AbortError' ? 'timeout' : 'bad-json');
+      });
+  }
+  // Essai complet, puis version minimale si l’API refuse un paramètre (400/422) ou demande une clé factice (401).
+  function chat(url, full, minimal) {
+    return post(url, full).catch(function (e) {
+      if (e.status === 400 || e.status === 422) return post(url, minimal);
+      if (e.status === 401) return post(url, full, { Authorization: 'Bearer unused' });
+      throw e;
+    });
+  }
+
+  function askLLM7(msgs) {
+    var full = { model: 'default', messages: msgs, max_tokens: MAX_TOKENS, temperature: 0.8 };
+    return chat(LLM7_URL, full, { model: 'default', messages: msgs }).then(function (r) {
+      var name = r.model && r.model !== 'default' ? r.model + ' sur LLM7' : 'LLM7';
+      return { text: r.text, by: name };
+    });
+  }
+
+  function callPoll(msgs) {
+    var full = { model: 'openai-fast', messages: msgs, max_tokens: MAX_TOKENS };
+    return chat(POLL_URL, full, { model: 'openai-fast', messages: msgs })
+      .then(function (r) { return { text: r.text, by: 'GPT-6 Luna sur Pollinations' }; });
+  }
+  function countdown(ms, ui) {
+    var end = Date.now() + ms;
+    return new Promise(function (res) {
+      (function tick() {
+        var left = Math.ceil((end - Date.now()) / 1000);
+        if (left <= 0) { ui.status('Je cherche la faille'); return res(); }
+        ui.status('Limite du mode sans compte : réponse dans ' + left + ' s');
+        setTimeout(tick, 250);
+      })();
+    });
+  }
+  function askPollinations(msgs, ui) {
+    var wait = store.get('pollAt', 0) + POLL_GAP - Date.now();
+    var p = wait > 0 ? countdown(Math.min(wait, POLL_GAP), ui) : Promise.resolve();
+    return p.then(function () {
+      return callPoll(msgs).catch(function (e) {
+        if (e.status !== 429 && e.status !== 402) throw e;
+        store.set('pollAt', Date.now());
+        return countdown(Math.min((e.retry || 30) * 1000, 60000), ui).then(function () { return callPoll(msgs); });
+      });
+    }).then(function (r) { store.set('pollAt', Date.now()); return r; },
+            function (e) { store.set('pollAt', Date.now()); throw e; });
+  }
+
+  /* ---------- Fournisseur : Puter (GPT, Claude, Gemini, DeepSeek) ---------- */
+  var puterLoad = null, puterBlocked = false;
+  function loadPuter() {
+    if (window.puter) return Promise.resolve(window.puter);
+    if (puterLoad) return puterLoad;
+    puterLoad = new Promise(function (res, rej) {
+      var s = document.createElement('script');
+      var done = false;
+      function fail() {
+        if (done) return; done = true;
+        clearTimeout(t); puterBlocked = true; puterLoad = null;
+        rej(err('puter-blocked')); updateNotice();
+      }
+      var t = setTimeout(fail, 15000);
+      s.src = PUTER_JS; s.async = true;
+      s.onload = function () {
+        if (done) return;
+        if (!window.puter) return fail();
+        done = true; clearTimeout(t); puterBlocked = false;
+        res(window.puter); updateNotice();
+      };
+      s.onerror = fail;
+      document.head.appendChild(s);
+    });
+    return puterLoad;
+  }
+  function puterSignedIn() {
+    try { return !!(window.puter && window.puter.auth && window.puter.auth.isSignedIn()); } catch (e) { return false; }
+  }
+  function puterModel(kind) {
+    var cache = store.get('pm', null);
+    if (cache && Date.now() - cache.t < 864e5 && cache.m && cache.m[kind]) return Promise.resolve(cache.m[kind]);
+    return withTimeout(window.puter.ai.listModels(), 10000).then(function (list) {
+      var m = {};
+      Object.keys(PUTER).forEach(function (k) {
+        var c = (Array.isArray(list) ? list : []).filter(function (x) {
+          return x && typeof x.id === 'string' && PUTER[k].re.test(x.id);
+        }).sort(function (a, b) {
+          return String(b.release_date || '').localeCompare(String(a.release_date || '')) || a.id.length - b.id.length;
+        });
+        if (c[0]) m[k] = { id: c[0].id, name: c[0].name || c[0].id };
+      });
+      store.set('pm', { t: Date.now(), m: m });
+      return m[kind] || { id: PUTER[kind].fb, name: PUTER[kind].fb };
+    }, function () { return { id: PUTER[kind].fb, name: PUTER[kind].fb }; });
+  }
+  function puterErr(e) {
+    var msg = String((e && (e.message || (e.error && (e.error.message || e.error)))) || e || '');
+    if (e && e.code === 'timeout') return err('timeout');
+    if (/insufficient|funds|credit|balance|usage.?limit|quota/i.test(msg)) return err('puter-credit');
+    if (/auth|sign.?in|token|unauthori/i.test(msg)) return err('puter-auth');
+    var x = err('puter'); x.detail = msg.slice(0, 120); return x;
+  }
+  function askPuter(kind, msgs) {
+    if (!window.puter && puterBlocked) return Promise.reject(err('puter-blocked'));
+    return loadPuter().then(function (p) {
+      if (!puterSignedIn()) throw err('puter-auth');
+      return puterModel(kind).then(function (mm) {
+        var run = function (id) { return withTimeout(p.ai.chat(msgs, { model: id, max_tokens: MAX_TOKENS }), 45000); };
+        return run(mm.id).catch(function (e) {
+          var pe = puterErr(e);
+          if (pe.code === 'puter' && mm.id !== PUTER[kind].fb && /model/i.test(pe.detail || '')) {
+            mm = { id: PUTER[kind].fb, name: PUTER[kind].fb };
+            return run(mm.id);
+          }
+          throw e;
+        }).then(function (resp) {
+          var txt = textOf(resp && resp.message && resp.message.content) || (typeof resp === 'string' ? resp : '');
+          if (!txt.trim()) throw err('empty');
+          return { text: txt, by: mm.name };
+        }, function (e) { throw e && e.code ? e : puterErr(e); });
+      });
+    });
+  }
+
+  /* ---------- Mode hors ligne : une vraie raison tirée de tes mots ---------- */
+  function W(alts, flags) { return new RegExp('(^|[^\\p{L}\\d])(' + alts + ')(?=[^\\p{L}\\d]|$)', flags || 'iu'); }
+  var RULES = [
+    [W('toujours|jamais|tout le monde|personne ne|tous les|toutes les|aucun|aucune|rien ne|forcément|obligatoirement|impossible|always|never|everyone|nobody'),
+      function (w) { return 'Tu dis « ' + w + ' ». Une généralisation absolue tombe au premier contre-exemple, et tu n’as rien montré qui exclut toutes les exceptions.'; }],
+    [W('le meilleur|la meilleure|les meilleurs|les meilleures|meilleur|meilleure|meilleurs|le pire|la pire|pire|le plus|la plus|les plus|mieux|best|worst|goat'),
+      function (w) { return '« ' + w + ' » selon quel critère ? Sans mesure précise (prix, résultats, vitesse, durée), ton classement est un goût personnel, pas un fait.'; }],
+    [/^\s*pourquoi/i,
+      function () { return 'Ta question « pourquoi » part du principe que le fait est vrai. Tu ne l’as pas vérifié avant d’en chercher la cause : c’est le piège de la question orientée.'; }],
+    [W('parce que|parce qu|à cause de|grâce à|donc|car|du coup'),
+      function (w) { if (/^parce qu$/i.test(w)) w = 'parce que'; return 'Avec « ' + w + ' », tu relies deux choses par une cause. Qu’elles arrivent ensemble ne prouve pas que l’une provoque l’autre : corrélation n’est pas causalité.'; }],
+    [/\d+(?:[.,]\d+)?(?:\s?(?:%|€|chf|\$|ans|an|km|kg|heures|h|minutes|millions|milliards)(?!\p{L}))?/iu,
+      function (w) { return 'Tu avances « ' + w.trim() + ' » sans unité claire, sans source et sans contexte. Un chiffre posé seul peut être arrondi, daté ou faux dans un autre cadre : tel quel, ce n’est pas une preuve.'; }],
+    [W('je pense|je crois|à mon avis|selon moi|je trouve|i think'),
+      function (w) { return '« ' + w + ' » : tu présentes une impression comme un argument. Que tu le penses ne rend pas la chose vraie, il manque une raison vérifiable.'; }],
+    [/^\s*(est-ce que|est-ce qu’|est-ce qu'|est ce que)/i,
+      function () { return 'Tu attends un oui ou un non, mais la réponse dépend de conditions que tu n’as pas données : où, quand, pour qui, dans quel cas.'; }],
+    [/^\s*(comment|quels?|quelles?|c’est quoi|c'est quoi|qu’est-ce|qu'est-ce|qui|où|quand|combien)/i,
+      function (w) { return 'Ta question « ' + w.trim() + ' » est trop large : sans contexte précis, plusieurs réponses opposées sont correctes, donc aucune réponse unique ne peut être juste.'; }],
+    [W('c’est|c\'est|ce sont|est|sont|is|are'),
+      function (w) { return 'Avec « ' + w + ' », tu poses ton idée comme un fait établi, sans source ni preuve. Une affirmation sans justification ne vaut pas plus que son contraire.'; }]
+  ];
+  function localReason(text) {
+    var t = String(text).trim();
+    if (t.replace(/[^\p{L}\d]/gu, '').length < 3) return 'Tu n’as rien affirmé de vérifiable. Sans sujet ni affirmation, ton message ne peut pas être vrai, donc il est faux par défaut.';
+    for (var i = 0; i < RULES.length; i++) {
+      var m = t.match(RULES[i][0]);
+      if (m) return RULES[i][1](m[2] !== undefined ? m[2] : m[0]);
+    }
+    var short = t.length > 40 ? t.slice(0, 40).replace(/\s+\S*$/, '') + '…' : t;
+    return 'Tu affirmes sans justifier. « ' + short + ' » ne contient ni preuve, ni source, ni exemple : rien ne permet de dire que c’est vrai.';
+  }
+
+  /* ---------- Choix de l’IA et relais automatique ---------- */
+  function chainFor(sel) {
+    if (sel === 'local') return ['local'];
+    if (sel === 'llm7') return ['llm7', 'pollinations', 'local'];
+    if (sel === 'pollinations') return ['pollinations', 'llm7', 'local'];
+    if (sel.indexOf('puter:') === 0) return [sel, 'llm7', 'pollinations', 'local'];
+    return (puterSignedIn() ? ['puter:gpt'] : []).concat(['llm7', 'pollinations', 'local']);
+  }
+  function why(e) {
+    switch (e && e.code) {
+      case 'puter-auth': return 'pas connecté à Puter';
+      case 'puter-credit': return 'crédit Puter du mois épuisé';
+      case 'puter-blocked': return 'Puter bloqué sur ce réseau';
+      case 'timeout': return 'pas de réponse à temps';
+      case 'network': return 'réseau bloqué ou hors ligne';
+      case 'empty': case 'format': case 'bad-json': return 'réponse inutilisable';
+      case 'http': return (e.status === 429 || e.status === 402) ? 'limite gratuite atteinte' : 'erreur ' + e.status;
+      default: return 'erreur inconnue';
+    }
+  }
+  function answer(userText, ui) {
+    var msgs = buildPrompt();
+    var chain = chainFor(model);
+    var fails = [];
+    var i = 0;
+    function next() {
+      var p = chain[i++];
+      if (!p) return Promise.resolve({ reason: localReason(userText), by: 'le mode hors ligne, sans IA', note: '' });
+      var job;
+      if (p === 'local') job = Promise.resolve({ text: localReason(userText), by: 'le mode hors ligne, sans IA', raw: true });
+      else if (p === 'llm7') job = askLLM7(msgs);
+      else if (p === 'pollinations') job = askPollinations(msgs, ui);
+      else job = askPuter(p.slice(6), msgs);
+      return job.then(function (r) {
+        var reason = r.raw ? r.text : clean(r.text);
+        if (!reason) throw err('format');
+        var note = '';
+        if (fails.length && p === 'local') note = 'Les IA en ligne n’ont pas répondu (' + why(fails[fails.length - 1].e) + ').';
+        else if (fails.length && model !== 'auto') note = LABEL[fails[0].p] + ' indisponible : ' + why(fails[0].e) + '.';
+        return { reason: reason, by: r.by, note: note };
+      }).catch(function (e) {
+        fails.push({ p: p, e: e });
+        ui.status('Je cherche la faille');
+        return next();
+      });
+    }
+    return next();
+  }
+
+  /* ---------- Envoi ---------- */
+  function setBusy(b) {
+    busy = b;
+    sendBtn.disabled = busy || !input.value.trim();
+    clearBtn.disabled = busy;
+  }
+  function send(raw) {
+    var text = String(raw || '').trim().slice(0, 2000);
+    if (!text || busy) return;
+    if (!messages.length) thread.textContent = '';
+    messages.push({ role: 'user', text: text });
+    save();
+    renderUser(text);
+    input.value = '';
+    autosize();
+    setBusy(true);
+    var ui = pending();
+    scrollEnd(true);
+    answer(text, ui).catch(function () {
+      return { reason: localReason(text), by: 'le mode hors ligne, sans IA', note: '' };
+    }).then(function (res) {
+      ui.done(res);
+      messages.push({ role: 'assistant', text: res.reason, by: res.by, note: res.note });
+      save();
+      live.textContent = 'Tu as tort. ' + res.reason;
+      setBusy(false);
+      scrollEnd(true);
+    });
+  }
+  function autosize() {
+    input.style.height = 'auto';
+    input.style.height = Math.min(input.scrollHeight + 2, 170) + 'px';
+    sendBtn.disabled = busy || !input.value.trim();
+  }
+
+  /* ---------- Bandeau Puter ---------- */
+  function updateNotice() {
+    notice.textContent = '';
+    if (model.indexOf('puter:') !== 0 || puterSignedIn()) { notice.hidden = true; return; }
+    notice.hidden = false;
+    var label = LABEL[model];
+    if (puterBlocked && !window.puter) {
+      notice.appendChild(el('span', null, 'Puter est bloqué sur ce réseau : LLM7 répond à la place de ' + label + '.'));
+      return;
+    }
+    var msg = el('span', null, label + ' passe par un compte Puter gratuit. Sans compte, LLM7 répond à sa place.');
+    var b = el('button', 'btn-ghost', window.puter ? 'Se connecter à Puter' : 'Chargement de Puter');
+    b.type = 'button';
+    b.disabled = !window.puter;
+    b.addEventListener('click', function () {
+      if (!window.puter) return;
+      var pr;
+      try { pr = window.puter.auth.signIn(); } catch (e) { pr = Promise.reject(e); }
+      Promise.resolve(pr).then(function () {
+        store.set('puterOn', true);
+        updateNotice();
+      }, function () {
+        msg.textContent = 'Connexion à Puter annulée ou bloquée. LLM7 répond en attendant.';
+      });
+    });
+    notice.appendChild(msg);
+    notice.appendChild(b);
+  }
+
+  /* ---------- Événements ---------- */
+  form.addEventListener('submit', function (e) { e.preventDefault(); send(input.value); });
+  input.addEventListener('input', autosize);
+  input.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.keyCode !== 229) {
+      e.preventDefault();
+      send(input.value);
+    }
+  });
+  picker.addEventListener('change', function () {
+    model = VALID.indexOf(picker.value) >= 0 ? picker.value : 'auto';
+    store.set('model', model);
+    if (model.indexOf('puter:') === 0) loadPuter().catch(function () {});
+    updateNotice();
+  });
+  var armed = 0, armTimer = null;
+  clearBtn.addEventListener('click', function () {
+    if (busy || !messages.length) return;
+    if (armed) {
+      clearTimeout(armTimer); armed = 0;
+      clearBtn.textContent = 'Effacer'; clearBtn.classList.remove('armed');
+      messages = []; save(); renderAll();
+      return;
+    }
+    armed = 1;
+    clearBtn.textContent = 'Confirmer';
+    clearBtn.classList.add('armed');
+    armTimer = setTimeout(function () { armed = 0; clearBtn.textContent = 'Effacer'; clearBtn.classList.remove('armed'); }, 3000);
+  });
+
+  // Garde la zone de saisie au-dessus du clavier de l’iPad.
+  function fit() {
+    var vv = window.visualViewport;
+    var atEnd = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+    app.style.height = (vv ? vv.height : window.innerHeight) + 'px';
+    if (vv) window.scrollTo(0, 0);
+    if (atEnd) scroller.scrollTop = scroller.scrollHeight;
+  }
+  if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+  window.addEventListener('resize', fit);
+  fit();
+
+  /* ---------- Démarrage ---------- */
+  renderAll();
+  updateNotice();
+  if (model.indexOf('puter:') === 0 || store.get('puterOn', false)) loadPuter().catch(function () {});
+
+  // Diagnostic : ajouter ?diag à l’adresse pour tester chaque IA.
+  if (/[?&]diag\b/.test(location.search)) {
+    var pre = el('pre', 'diag', 'Diagnostic des IA…\n');
+    thread.insertBefore(pre, thread.firstChild);
+    var dm = [{ role: 'system', content: SYS }, { role: 'user', content: 'La Terre est plate.' }];
+    var tests = [['llm7', function () { return askLLM7(dm); }], ['pollinations', function () { return callPoll(dm); }]];
+    if (puterSignedIn()) tests.push(['puter:gpt', function () { return askPuter('gpt', dm); }]);
+    tests.reduce(function (p, t) {
+      return p.then(function () {
+        var t0 = Date.now();
+        return t[1]().then(function (r) {
+          pre.textContent += t[0] + ' : OK en ' + (Date.now() - t0) + ' ms, ' + r.by + '\n  ' + clean(r.text).slice(0, 160) + '\n';
+        }, function (e) {
+          pre.textContent += t[0] + ' : ÉCHEC, ' + why(e) + (e && e.detail ? ' (' + e.detail + ')' : '') + '\n';
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      pre.textContent += 'hors ligne : ' + localReason('La Terre est plate.') + '\nFin.';
+    });
+  }
+})();
+</script>
+</body>
+</html>
